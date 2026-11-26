@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">ParkSpot</string>
+    <string name="shortcut_save_short">현재 위치 저장</string>
+    <string name="shortcut_save_long">현재 위치를 기록에 저장</string>
+</resources>

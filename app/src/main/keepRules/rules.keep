@@ -1,0 +1,3 @@
+﻿# AGP 가 src/main/keepRules 의 파일을 R8 에 합쳐서 넘긴다.
+# 네이티브(JNI) 코드가 없고, osmdroid / SQLite / Compose 는 각자 consumer rule 로 충분해서 추가 규칙은 없다.
+# 릴리스에서 지도·DB 가 깨지면 그때 필요한 규칙만 여기에 더한다.

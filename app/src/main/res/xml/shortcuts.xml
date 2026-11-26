@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 런처 길게 누르기 / 삼성 루틴의 "바로가기 실행"에서 쓰는 현재 위치 저장 바로가기 -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="save_location"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_save_short"
+        android:shortcutLongLabel="@string/shortcut_save_long">
+        <intent
+            android:action="com.example.parkspot.SAVE_LOCATION"
+            android:targetPackage="com.example.parkspot"
+            android:targetClass="com.example.parkspot.work.SaveLocationActivity" />
+    </shortcut>
+</shortcuts>
