@@ -126,6 +126,18 @@ private fun ParkSpotRoot() {
         }
     }
 
+    // 설정 화면의 '이전 저장 기록'에서 고른 기록을 선택하고 지도를 그 위치로 옮긴다.
+    val openSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val id = result.data?.getLongExtra(EXTRA_RECORD_ID, -1L) ?: -1L
+        if (id < 0) return@rememberLauncherForActivityResult
+        val record = db.latest().firstOrNull { it.id == id } ?: return@rememberLauncherForActivityResult
+        records = db.latest()
+        selectedId = record.id
+        if (record.hasPosition) {
+            moveTo(record.latitude!!, record.longitude!!)
+        }
+    }
+
     HomeScreen(
         liveText = liveText,
         settings = settings,
@@ -166,6 +178,6 @@ private fun ParkSpotRoot() {
                 context.startActivity(Intent.createChooser(send, "공유"))
             }
         },
-        onOpenSettings = { context.startActivity(Intent(context, SettingsActivity::class.java)) },
+        onOpenSettings = { openSettings.launch(Intent(context, SettingsActivity::class.java)) },
     )
 }

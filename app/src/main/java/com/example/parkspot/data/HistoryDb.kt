@@ -66,7 +66,7 @@ class HistoryDb private constructor(context: Context) :
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
 
-    /** 새 이벤트를 넣고 5개를 넘으면 오래된 것부터 지운다. 새 행의 id 를 돌려준다. */
+    /** 새 이벤트를 넣고 10개를 넘으면 오래된 것부터 지운다. 새 행의 id 를 돌려준다. */
     fun insert(type: RecordType, deviceName: String?, wifiSsid: String?, disconnectTime: Long): Long {
         val db = writableDatabase
         var id = -1L
@@ -116,7 +116,7 @@ class HistoryDb private constructor(context: Context) :
         notifyChanged()
     }
 
-    /** 최신순 최대 5개 */
+    /** 최신순 최대 10개 */
     fun latest(): List<DisconnectRecord> {
         val list = mutableListOf<DisconnectRecord>()
         readableDatabase.query(

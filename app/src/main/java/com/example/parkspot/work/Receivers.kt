@@ -37,6 +37,9 @@ object BluetoothEvents {
         when (action) {
             BluetoothDevice.ACTION_ACL_CONNECTED -> ConnState.onConnected(context, key)
             BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                if (!settings.autoSaveEnabled) {
+                    return false
+                }
                 if (!ConnState.shouldRecordDisconnect(context, key)) {
                     return false
                 }

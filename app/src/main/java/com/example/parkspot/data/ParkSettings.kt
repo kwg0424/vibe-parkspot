@@ -17,7 +17,7 @@ const val CARTO_TILE_URL = "https://a.basemaps.cartocdn.com/rastertiles/voyager/
 const val DEFAULT_ZOOM = 19
 const val MIN_ZOOM = 3
 const val MAX_ZOOM = 19
-const val MAX_HISTORY = 5
+const val MAX_HISTORY = 10
 
 /** 처음 설치했을 때 쓰는 타일 URL. CARTO 키가 있어야 쓸 수 있어서 키가 없으면 OSM 으로 둔다. */
 fun defaultTileUrl(): String = OSM_TILE_URL
@@ -31,6 +31,8 @@ data class ParkSettings(
     val zoom: Int = DEFAULT_ZOOM,
     /** 루틴 등 다른 앱이 보내는 위치 저장 요청을 받을지. 기본은 꺼짐(무단 호출 방지). */
     val externalEnabled: Boolean = false,
+    /** 연결 해제 시 위치를 자동으로 저장할지. 기본은 켜짐. */
+    val autoSaveEnabled: Boolean = true,
 ) {
     /** 선택한 방식의 감시 대상이 정해졌는지. */
     val hasTarget: Boolean
@@ -57,6 +59,7 @@ class SettingsStore(context: Context) {
             // 확대 수준은 고정(이전 버전에서 저장된 값은 무시한다).
             zoom = DEFAULT_ZOOM,
             externalEnabled = prefs.getBoolean(KEY_EXTERNAL, false),
+            autoSaveEnabled = prefs.getBoolean(KEY_AUTO_SAVE, true),
         )
     }
 
@@ -69,6 +72,7 @@ class SettingsStore(context: Context) {
         .putString(KEY_TILE_URL, settings.tileUrl.trim())
         .putInt(KEY_ZOOM, settings.zoom.coerceIn(MIN_ZOOM, MAX_ZOOM))
         .putBoolean(KEY_EXTERNAL, settings.externalEnabled)
+        .putBoolean(KEY_AUTO_SAVE, settings.autoSaveEnabled)
         .commit()
 
     companion object {
@@ -80,5 +84,6 @@ class SettingsStore(context: Context) {
         private const val KEY_TILE_URL = "osm_tile_url"
         private const val KEY_ZOOM = "default_zoom"
         private const val KEY_EXTERNAL = "external_enabled"
+        private const val KEY_AUTO_SAVE = "auto_save_enabled"
     }
 }

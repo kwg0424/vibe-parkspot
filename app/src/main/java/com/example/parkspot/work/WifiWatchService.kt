@@ -75,7 +75,7 @@ class WifiWatchService : Service() {
                 targetNetwork = null
                 val settings = SettingsStore(applicationContext).load()
                 val ssid = settings.wifiSsid
-                if (settings.detectionType != DetectionType.WIFI || ssid.isBlank()) {
+                if (settings.detectionType != DetectionType.WIFI || ssid.isBlank() || !settings.autoSaveEnabled) {
                     return
                 }
                 if (!ConnState.shouldRecordDisconnect(applicationContext, key(ssid))) {

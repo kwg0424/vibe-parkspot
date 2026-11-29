@@ -93,24 +93,16 @@ fun HomeScreen(
             )
         },
     ) { inner ->
-        BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(inner)) {
-            // 최근 기록이 화면에 다 들어가도록, 기록이 많을수록 지도를 줄인다(최소 160dp, 최대 360dp).
-            val listHeight = if (records.isEmpty()) {
-                EMPTY_CARD_HEIGHT
-            }
-            else {
-                records.sumOf { estimateRowHeight(it) } + ROW_GAP * (records.size - 1)
-            }
-            val mapHeight = (maxHeight - LABEL_AND_GAPS - listHeight.dp).coerceIn(160.dp, 360.dp)
-
+        val shown = records.take(HOME_RECORDS)
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp),
+                .padding(inner)
+                .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             RecordMap(
-                records = records,
+                records = shown + records.filter { it.id == selectedId && it !in shown },
                 selectedId = selectedId,
                 myLocation = myLocation,
                 tileUrl = settings.tileUrl,
@@ -121,13 +113,10 @@ fun HomeScreen(
                 liveText = liveText,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(mapHeight),
+                    .weight(1f),
             )
 
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(ROW_GAP.dp),
             ) {
                 if (!permissionsOk) {
@@ -165,7 +154,7 @@ fun HomeScreen(
                         )
                     }
                 }
-                records.forEach { record ->
+                shown.forEach { record ->
                     RecordRow(
                         record = record,
                         selected = record.id == selectedId,
@@ -181,22 +170,11 @@ fun HomeScreen(
                 }
             }
         }
-        }
     }
 }
 
-/** 목록 레이아웃 계산용 상수(dp). 지도 높이를 기록 수에 맞춰 줄이는 데 쓴다. */
 private const val ROW_GAP = 8
-private const val EMPTY_CARD_HEIGHT = 96
-/** `최근 기록` 제목 + 위아래 간격 */
-private val LABEL_AND_GAPS = 60.dp
-
-/** 기록 한 칸의 대략적인 높이 — 제목줄 + (주소) + 좌표줄 + 버튼줄 + 패딩. */
-private fun estimateRowHeight(record: DisconnectRecord): Int = when {
-    !record.hasPosition -> 66
-    record.address.isNullOrBlank() -> 68
-    else -> 88
-}
+private const val HOME_RECORDS = 3
 
 /** 기록 행 안에 들어가는 작은 테두리 버튼. */
 @Composable

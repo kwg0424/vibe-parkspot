@@ -6,7 +6,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,6 +51,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.parkspot.data.CARTO_TILE_URL
 import com.example.parkspot.data.DetectionType
+import com.example.parkspot.data.DisconnectRecord
+import com.example.parkspot.util.Formatting
 import com.example.parkspot.data.MAX_ZOOM
 import com.example.parkspot.data.MIN_ZOOM
 import com.example.parkspot.data.OSM_TILE_URL
@@ -62,9 +67,12 @@ import com.example.parkspot.util.Permissions
 @Composable
 fun SettingsScreen(
     initial: ParkSettings,
+    records: List<DisconnectRecord>,
+    onPickRecord: (DisconnectRecord) -> Unit,
     onSave: (ParkSettings) -> Boolean,
     onClose: () -> Unit,
 ) {
+    var showHistory by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     var type by remember { mutableStateOf(initial.detectionType) }
@@ -73,6 +81,7 @@ fun SettingsScreen(
     var wifiSsid by remember { mutableStateOf(initial.wifiSsid) }
     var zoom by remember { mutableIntStateOf(initial.zoom) }
     var externalEnabled by remember { mutableStateOf(initial.externalEnabled) }
+    var autoSaveEnabled by remember { mutableStateOf(initial.autoSaveEnabled) }
     var error by remember { mutableStateOf<String?>(null) }
     var showBtList by remember { mutableStateOf(false) }
     var showWifiList by remember { mutableStateOf(false) }
@@ -118,6 +127,7 @@ fun SettingsScreen(
         tileUrl = OSM_TILE_URL,
         zoom = zoom,
         externalEnabled = externalEnabled,
+        autoSaveEnabled = autoSaveEnabled,
     )
     var lastSaved by remember { mutableStateOf(initial) }
     val latest by rememberUpdatedState(current)
@@ -190,8 +200,24 @@ fun SettingsScreen(
 
             error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Danger) }
 
-            // ── 감지 방식(둘 중 하나만) + 선택한 방식의 대상 ──
             SectionCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("자동 저장", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                        Text(
+                            "끄면 연결이 끊겨도 위치를 자동으로 저장하지 않음",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted,
+                        )
+                    }
+                    Switch(checked = autoSaveEnabled, onCheckedChange = { autoSaveEnabled = it })
+                }
+            }
+
+            // ── 감지 방식(둘 중 하나만) + 선택한 방식의 대상 ──
+            // 자동 저장이 꺼져 있으면 회색으로 비활성화한다.
+            Box {
+            SectionCard(modifier = Modifier.alpha(if (autoSaveEnabled) 1f else 0.4f)) {
                 Text("연결 감지 방식", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
                 Text(
                     "하나만 고를 수 있고, 바꾸면 이전 방식의 감시는 멈춥니다.",
@@ -330,12 +356,56 @@ fun SettingsScreen(
                     }
                 }
             }
+            if (!autoSaveEnabled) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent().changes.forEach { it.consume() }
+                                }
+                            }
+                        },
+                )
+            }
+            }
+
+            // ── 이전 저장 기록(최근 10개) ──
+            SectionCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "이전 저장 기록",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                    )
+                    OutlinedButton(onClick = { showHistory = !showHistory }) { Text(if (showHistory) "접기" else "보기") }
+                }
+                if (showHistory) {
+                    if (records.isEmpty()) {
+                        Text("저장된 기록이 없습니다", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    }
+                    records.forEachIndexed { index, record ->
+                        if (index > 0) {
+                            HorizontalDivider(color = Surface2)
+                        }
+                        PickRow(
+                            title = record.label,
+                            subtitle = Formatting.exactTime(record.disconnectTime) +
+                                (record.address?.takeIf { it.isNotBlank() }?.let { "\n$it" } ?: ""),
+                            selected = false,
+                            onClick = { onPickRecord(record) },
+                        )
+                    }
+                }
+            }
 
             // ── 루틴 연동 ──
             SectionCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("외부 호출 허용", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                        Text("외부 앱 제어", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
                         Text(
                             "다른 앱이 현재 위치 저장을 실행하도록 허용",
                             style = MaterialTheme.typography.bodySmall,

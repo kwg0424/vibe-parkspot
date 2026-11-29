@@ -178,7 +178,7 @@ fun RecordMap(
                     val marker = Marker(map).apply {
                         position = GeoPoint(record.latitude!!, record.longitude!!)
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                        icon = dot(map.context, if (selected) 0xFFE2B44F.toInt() else 0xFF1D9E75.toInt(), if (selected) 22 else 16)
+                        icon = dot(map.context, if (selected) 0xFF1D9E75.toInt() else 0xFFE2B44F.toInt(), if (selected) 22 else 16)
                         title = record.label
                         snippet = Formatting.exactTime(record.disconnectTime)
                         setOnMarkerClickListener { _, _ ->

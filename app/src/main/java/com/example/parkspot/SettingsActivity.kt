@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import com.example.parkspot.data.HistoryDb
 import com.example.parkspot.data.ParkSettings
 import com.example.parkspot.data.SettingsStore
 import com.example.parkspot.ui.ParkSpotTheme
@@ -29,14 +30,27 @@ class SettingsActivity : ComponentActivity() {
     }
 }
 
+const val EXTRA_RECORD_ID = "record_id"
+
 @Composable
 private fun SettingsRoot(onClose: () -> Unit) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
     val initial = remember { store.load() }
 
+    val records = remember { HistoryDb.get(context).latest() }
+    val activity = context as? android.app.Activity
+
     SettingsScreen(
         initial = initial,
+        records = records,
+        onPickRecord = { record ->
+            activity?.setResult(
+                android.app.Activity.RESULT_OK,
+                android.content.Intent().putExtra(EXTRA_RECORD_ID, record.id),
+            )
+            onClose()
+        },
         onSave = { updated: ParkSettings ->
             val ok = store.save(updated)
             if (ok) {
