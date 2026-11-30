@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.IBinder
-import com.example.parkspot.data.DetectionType
 import com.example.parkspot.data.RecordType
 import com.example.parkspot.data.SettingsStore
 import kotlinx.coroutines.CoroutineScope
@@ -37,7 +36,7 @@ class BluetoothWatchService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val settings = SettingsStore(this).load()
-        if (settings.detectionType != DetectionType.BLUETOOTH || settings.bluetoothAddress.isBlank()) {
+        if (!settings.bluetoothActive) {
             stopSelf()
             return START_NOT_STICKY
         }

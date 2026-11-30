@@ -2,10 +2,8 @@ package com.example.parkspot.data
 
 import android.content.Context
 
-enum class DetectionType { BLUETOOTH, WIFI }
-
-/** 기록의 출처. 블루투스/Wi-Fi 연결 해제, 또는 루틴·바로가기로 수동 저장한 위치. */
-enum class RecordType { BLUETOOTH, WIFI, MANUAL }
+/** 기록의 출처. 블루투스/Wi-Fi/안드로이드 오토 연결 해제, 또는 루틴·바로가기로 수동 저장한 위치. */
+enum class RecordType { BLUETOOTH, WIFI, AUTO, MANUAL }
 
 /** OSM 공식 타일 서버(계획서 기본 URL). 앱 배포 수준 트래픽은 정책상 403 으로 막힐 수 있다. */
 const val OSM_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -22,8 +20,14 @@ const val MAX_HISTORY = 10
 /** 처음 설치했을 때 쓰는 타일 URL. CARTO 키가 있어야 쓸 수 있어서 키가 없으면 OSM 으로 둔다. */
 fun defaultTileUrl(): String = OSM_TILE_URL
 
+/**
+ * 감지 방식은 블루투스·Wi-Fi·안드로이드 오토를 각각 켜고 끌 수 있고 동시에 쓸 수 있다.
+ * 끄더라도 각 방식에서 고른 대상(기기·SSID)은 지우지 않고 그대로 유지한다.
+ */
 data class ParkSettings(
-    val detectionType: DetectionType = DetectionType.BLUETOOTH,
+    val bluetoothEnabled: Boolean = true,
+    val wifiEnabled: Boolean = false,
+    val autoEnabled: Boolean = false,
     val bluetoothAddress: String = "",
     val bluetoothName: String = "",
     val wifiSsid: String = "",
@@ -34,23 +38,32 @@ data class ParkSettings(
     /** 연결 해제 시 위치를 자동으로 저장할지. 기본은 켜짐. */
     val autoSaveEnabled: Boolean = true,
 ) {
-    /** 선택한 방식의 감시 대상이 정해졌는지. */
+    /** 켜져 있고 감시 대상까지 정해진 방식. 실제로 감시하는 건 이것들뿐이다. */
+    val bluetoothActive: Boolean
+        get() = bluetoothEnabled && bluetoothAddress.isNotBlank()
+    val wifiActive: Boolean
+        get() = wifiEnabled && wifiSsid.isNotBlank()
+    /** 안드로이드 오토는 고를 대상이 없어서 켜면 곧 감시한다. */
+    val autoActive: Boolean
+        get() = autoEnabled
+
+    /** 감시 중인 방식이 하나라도 있는지. */
     val hasTarget: Boolean
-        get() = when (detectionType) {
-            DetectionType.BLUETOOTH -> bluetoothAddress.isNotBlank()
-            DetectionType.WIFI -> wifiSsid.isNotBlank()
-        }
+        get() = bluetoothActive || wifiActive || autoActive
 }
 
-/** 설정 저장소. 설정 화면에서 `완료` 를 눌렀을 때만 [save] 로 쓴다. */
+/** 설정 저장소. 설정 화면에서 바꾸는 즉시 [save] 로 쓴다. */
 class SettingsStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun load(): ParkSettings {
         val defaults = ParkSettings()
+        // 이전 버전은 감지 방식을 하나만 골랐다(detection_type). 새 키가 없으면 그 값으로 이어받는다.
+        val legacyType = prefs.getString(KEY_LEGACY_TYPE, null)
         return ParkSettings(
-            detectionType = runCatching { DetectionType.valueOf(prefs.getString(KEY_TYPE, null).orEmpty()) }
-                .getOrDefault(DetectionType.BLUETOOTH),
+            bluetoothEnabled = if (prefs.contains(KEY_BT_ENABLED)) prefs.getBoolean(KEY_BT_ENABLED, true) else legacyType != "WIFI",
+            wifiEnabled = if (prefs.contains(KEY_WIFI_ENABLED)) prefs.getBoolean(KEY_WIFI_ENABLED, false) else legacyType == "WIFI",
+            autoEnabled = prefs.getBoolean(KEY_AUTO_ENABLED, false),
             bluetoothAddress = prefs.getString(KEY_BT_ADDRESS, "").orEmpty(),
             bluetoothName = prefs.getString(KEY_BT_NAME, "").orEmpty(),
             wifiSsid = prefs.getString(KEY_WIFI_SSID, "").orEmpty(),
@@ -65,7 +78,9 @@ class SettingsStore(context: Context) {
 
     /** 디스크까지 쓴 결과. false 면 저장 실패다. */
     fun save(settings: ParkSettings): Boolean = prefs.edit()
-        .putString(KEY_TYPE, settings.detectionType.name)
+        .putBoolean(KEY_BT_ENABLED, settings.bluetoothEnabled)
+        .putBoolean(KEY_WIFI_ENABLED, settings.wifiEnabled)
+        .putBoolean(KEY_AUTO_ENABLED, settings.autoEnabled)
         .putString(KEY_BT_ADDRESS, settings.bluetoothAddress)
         .putString(KEY_BT_NAME, settings.bluetoothName)
         .putString(KEY_WIFI_SSID, settings.wifiSsid)
@@ -77,7 +92,11 @@ class SettingsStore(context: Context) {
 
     companion object {
         private const val PREFS = "park_settings"
-        private const val KEY_TYPE = "detection_type"
+        /** 이전 버전의 단일 선택 키. 읽기만 하고 더는 쓰지 않는다. */
+        private const val KEY_LEGACY_TYPE = "detection_type"
+        private const val KEY_BT_ENABLED = "bluetooth_enabled"
+        private const val KEY_WIFI_ENABLED = "wifi_enabled"
+        private const val KEY_AUTO_ENABLED = "android_auto_enabled"
         private const val KEY_BT_ADDRESS = "selected_bluetooth_id"
         private const val KEY_BT_NAME = "selected_bluetooth_name"
         private const val KEY_WIFI_SSID = "selected_wifi_ssid"

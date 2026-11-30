@@ -75,6 +75,12 @@ class RecordService : Service() {
 object RecordLauncher {
     fun launch(context: Context, event: RecordEvent, pending: BroadcastReceiver.PendingResult?) {
         val app = context.applicationContext
+        // 저장 후 10초 안에 온 요청은 어느 경로(블루투스·Wi-Fi·수동)든 무시한다.
+        if (!ConnState.allowRecord(app)) {
+            Log.w("RecordLauncher", "무시: 직전 저장 후 10초 이내 요청 (type=${event.type})")
+            pending?.finish()
+            return
+        }
         try {
             app.startForegroundService(event.toIntent(app))
             pending?.finish()

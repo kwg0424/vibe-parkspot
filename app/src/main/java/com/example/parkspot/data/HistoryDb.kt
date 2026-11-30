@@ -31,6 +31,7 @@ data class DisconnectRecord(
         get() = when (type) {
             RecordType.BLUETOOTH -> deviceName?.takeIf { it.isNotBlank() } ?: "블루투스 기기"
             RecordType.WIFI -> wifiSsid?.takeIf { it.isNotBlank() } ?: "Wi-Fi"
+            RecordType.AUTO -> deviceName?.takeIf { it.isNotBlank() } ?: "안드로이드 오토"
             RecordType.MANUAL -> "수동 저장"
         }
 }

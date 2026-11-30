@@ -131,7 +131,7 @@ fun HomeScreen(
                 }
                 if (!settings.hasTarget) {
                     Text(
-                        "감시할 대상이 아직 없습니다. 설정에서 블루투스 기기나 Wi-Fi 를 골라 주세요.",
+                        "감시할 대상이 아직 없습니다. 설정에서 블루투스 기기·Wi-Fi 를 고르거나 안드로이드 오토를 켜 주세요.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Amber,
                         modifier = Modifier.padding(start = 4.dp),

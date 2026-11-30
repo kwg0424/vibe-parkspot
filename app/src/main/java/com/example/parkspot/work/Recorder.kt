@@ -111,6 +111,7 @@ object AclTracker {
 object ConnState {
     private const val PREFS = "conn_state"
     private const val KEY_LAST_MANUAL = "last_manual"
+    private const val KEY_LAST_RECORD = "last_record"
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -130,9 +131,33 @@ object ConnState {
         return true
     }
 
-    /** 감시 설정이 바뀌었을 때 이전 상태를 버린다. */
+    /** 연결돼 있는 것을 실제로 확인한 적이 있는가(확인한 적 없는 대상은 false). */
+    fun wasConnected(context: Context, key: String): Boolean = prefs(context).getBoolean(key, false)
+
+    /**
+     * 저장 중복 방지 — 경로(블루투스·Wi-Fi·수동)와 상관없이 마지막 저장 요청 후
+     * [minIntervalMs] 안에 온 요청은 무시한다. 허용하면 지금 시각으로 갱신한다.
+     */
+    @Synchronized
+    fun allowRecord(context: Context, minIntervalMs: Long = 10_000): Boolean {
+        val p = prefs(context)
+        val now = System.currentTimeMillis()
+        if (now - p.getLong(KEY_LAST_RECORD, 0) < minIntervalMs) {
+            return false
+        }
+        p.edit().putLong(KEY_LAST_RECORD, now).commit()
+        return true
+    }
+
+    /**
+     * 감시 설정이 바뀌었을 때 이전 연결 상태를 버린다. 중복 방지용 시각(Long)은 남긴다.
+     * 방식을 여럿 켜 둘 수 있어서, 감시를 다시 등록하면 Wi-Fi·오토는 현재 상태가 바로 전달돼 상태가 복구된다.
+     */
     fun reset(context: Context) {
-        prefs(context).edit().clear().apply()
+        val p = prefs(context)
+        val editor = p.edit()
+        p.all.filterValues { it is Boolean }.keys.forEach { editor.remove(it) }
+        editor.apply()
     }
 
     /** 수동 저장 호출 간격 제한 — 루틴이 짧은 시간에 반복 호출해도 한 번만 기록한다. */

@@ -13,17 +13,18 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -50,7 +51,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.parkspot.data.CARTO_TILE_URL
-import com.example.parkspot.data.DetectionType
 import com.example.parkspot.data.DisconnectRecord
 import com.example.parkspot.util.Formatting
 import com.example.parkspot.data.MAX_ZOOM
@@ -75,7 +75,9 @@ fun SettingsScreen(
     var showHistory by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
-    var type by remember { mutableStateOf(initial.detectionType) }
+    var btEnabled by remember { mutableStateOf(initial.bluetoothEnabled) }
+    var wifiEnabled by remember { mutableStateOf(initial.wifiEnabled) }
+    var autoEnabled by remember { mutableStateOf(initial.autoEnabled) }
     var btAddress by remember { mutableStateOf(initial.bluetoothAddress) }
     var btName by remember { mutableStateOf(initial.bluetoothName) }
     var wifiSsid by remember { mutableStateOf(initial.wifiSsid) }
@@ -85,9 +87,9 @@ fun SettingsScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var showBtList by remember { mutableStateOf(false) }
     var showWifiList by remember { mutableStateOf(false) }
-    // 선택된 게 없으면 목록을 바로 보여주고, 선택되면 숨긴다(버튼으로 다시 열 수 있다).
-    val btListVisible = showBtList || btAddress.isBlank()
-    val wifiListVisible = showWifiList || wifiSsid.isBlank()
+    // 목록은 버튼을 눌렀을 때만 펼치고, 한 번에 하나만 보인다. 설정에 다시 들어오면 둘 다 접혀 있다.
+    val btListVisible = showBtList
+    val wifiListVisible = showWifiList
 
     // 권한은 시스템 설정 화면을 거쳐 바뀔 수 있어 화면이 다시 보일 때마다 새로 읽는다.
     var permTick by remember { mutableIntStateOf(0) }
@@ -114,13 +116,15 @@ fun SettingsScreen(
 
     val btPicker = rememberBluetoothPicker()
     val wifiPicker = rememberWifiPicker()
-    LaunchedEffect(type, btListVisible) {
-        if (type == DetectionType.BLUETOOTH && btListVisible) btPicker.refresh()
+    LaunchedEffect(btEnabled, btListVisible) {
+        if (btEnabled && btListVisible) btPicker.refresh()
     }
 
     // 바꾸는 즉시 저장한다(슬라이더를 끌 때 매번 쓰지 않도록 잠깐 멈추면 저장).
     val current = ParkSettings(
-        detectionType = type,
+        bluetoothEnabled = btEnabled,
+        wifiEnabled = wifiEnabled,
+        autoEnabled = autoEnabled,
         bluetoothAddress = btAddress,
         bluetoothName = btName,
         wifiSsid = wifiSsid,
@@ -160,7 +164,10 @@ fun SettingsScreen(
     }
 
     // 목록을 펼친 상태에서 뒤로가면 목록만 접는다. 예측형 뒤로가기는 이 핸들러가 켜져 있을 때만 가로챈다.
-    BackHandler(enabled = showBtList) { showBtList = false }
+    BackHandler(enabled = showBtList || showWifiList) {
+        showBtList = false
+        showWifiList = false
+    }
 
     Scaffold(
         containerColor = Ink,
@@ -214,34 +221,48 @@ fun SettingsScreen(
                 }
             }
 
-            // ── 감지 방식(둘 중 하나만) + 선택한 방식의 대상 ──
+            // ── 감지 방식(블루투스·Wi-Fi·안드로이드 오토를 각각 켜고 끔) + 켠 방식의 대상 ──
             // 자동 저장이 꺼져 있으면 회색으로 비활성화한다.
             Box {
             SectionCard(modifier = Modifier.alpha(if (autoSaveEnabled) 1f else 0.4f)) {
                 Text("연결 감지 방식", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
                 Text(
-                    "하나만 고를 수 있고, 바꾸면 이전 방식의 감시는 멈춥니다.",
+                    "켠 방식은 모두 동시에 감지합니다. 토글을 끄면 고른 기기·네트워크는 지워집니다.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMuted,
                 )
-                ModeRow("블루투스", "선택한 기기의 연결 해제를 감지", type == DetectionType.BLUETOOTH) {
-                    if (type != DetectionType.BLUETOOTH) {
-                        wifiSsid = ""
-                        showBtList = false
-                    }
-                    type = DetectionType.BLUETOOTH
-                }
-                ModeRow("Wi-Fi", "선택한 네트워크의 연결 해제를 감지", type == DetectionType.WIFI) {
-                    if (type != DetectionType.WIFI) {
+                HorizontalDivider(color = Surface2)
+                // 선택한 기기가 지금 연결돼 있는지(연결 상태는 아래에서 3초마다 다시 읽는다).
+                val selectedConnected = btEnabled && btAddress.isNotBlank() &&
+                    btPicker.devices.any { it.address == btAddress && it.connected }
+                ModeToggleRow(
+                    title = "블루투스",
+                    checked = btEnabled,
+                    // 선택한 기기는 이름만 보여준다(주소는 목록에서만). 없으면 "없음".
+                    detail = when {
+                        btAddress.isBlank() -> "없음"
+                        selectedConnected -> "$btName · 연결됨"
+                        else -> btName
+                    },
+                    detailMissing = btAddress.isBlank(),
+                    expanded = showBtList,
+                    onToggleExpand = {
+                        showBtList = !showBtList
+                        if (showBtList) {
+                            showWifiList = false
+                            btPicker.refresh()
+                        }
+                    },
+                ) {
+                    btEnabled = it
+                    showBtList = false
+                    if (!it) {
+                        // 끄면 저장된 기기도 지운다.
                         btAddress = ""
                         btName = ""
-                        showBtList = false
                     }
-                    type = DetectionType.WIFI
                 }
-                // 고른 방식의 설정만 보여준다.
-                HorizontalDivider(color = Surface2)
-                if (type == DetectionType.BLUETOOTH) {
+                if (btEnabled) {
                     // 선택한 기기가 지금 연결돼 있는지(연결 상태는 3초마다 다시 읽는다).
                     LaunchedEffect(Unit) {
                         while (true) {
@@ -249,29 +270,6 @@ fun SettingsScreen(
                             btPicker.refresh()
                         }
                     }
-                    val selectedConnected = btAddress.isNotBlank() && btPicker.devices.any { it.address == btAddress && it.connected }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "블루투스 기기",
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary,
-                        )
-                        OutlinedButton(onClick = {
-                            showBtList = !showBtList
-                            if (showBtList) btPicker.refresh()
-                        }) { Text("기기 선택") }
-                    }
-                    // 선택한 기기는 이름만 보여준다(주소는 목록에서만).
-                    Text(
-                        when {
-                            btAddress.isBlank() -> "선택한 기기 없음"
-                            selectedConnected -> "$btName · 연결됨"
-                            else -> btName
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (btAddress.isBlank()) Amber else TealSoft,
-                    )
                     if (!btPicker.available) {
                         Text("이 기기는 블루투스를 지원하지 않습니다.", style = MaterialTheme.typography.bodySmall, color = Danger)
                     }
@@ -310,24 +308,30 @@ fun SettingsScreen(
                         }
                     }
                 }
-                else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "Wi-Fi 네트워크",
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary,
-                        )
-                        OutlinedButton(onClick = {
-                            showWifiList = true
+                HorizontalDivider(color = Surface2)
+                ModeToggleRow(
+                    title = "Wi-Fi",
+                    checked = wifiEnabled,
+                    // 선택한 네트워크. 없으면 "없음".
+                    detail = if (wifiSsid.isBlank()) "없음" else wifiSsid,
+                    detailMissing = wifiSsid.isBlank(),
+                    expanded = showWifiList,
+                    onToggleExpand = {
+                        showWifiList = !showWifiList
+                        if (showWifiList) {
+                            showBtList = false
                             wifiPicker.rescan()
-                        }) { Text("다시 검색") }
+                        }
+                    },
+                ) {
+                    wifiEnabled = it
+                    showWifiList = false
+                    if (!it) {
+                        // 끄면 저장된 네트워크도 지운다.
+                        wifiSsid = ""
                     }
-                    Text(
-                        if (wifiSsid.isBlank()) "선택한 네트워크 없음" else wifiSsid,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (wifiSsid.isBlank()) Amber else TealSoft,
-                    )
+                }
+                if (wifiEnabled) {
                     if (!Permissions.hasFineLocation(context)) {
                         Text(
                             "Wi-Fi 이름(SSID)을 읽으려면 위치 권한이 필요합니다.",
@@ -355,6 +359,8 @@ fun SettingsScreen(
                         }
                     }
                 }
+                HorizontalDivider(color = Surface2)
+                ModeToggleRow("안드로이드 오토", autoEnabled) { autoEnabled = it }
             }
             if (!autoSaveEnabled) {
                 Box(
@@ -380,25 +386,44 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
                     )
-                    OutlinedButton(onClick = { showHistory = !showHistory }) { Text(if (showHistory) "접기" else "보기") }
+                    OutlinedButton(onClick = { showHistory = true }) { Text("보기") }
                 }
-                if (showHistory) {
-                    if (records.isEmpty()) {
-                        Text("저장된 기록이 없습니다", style = MaterialTheme.typography.bodySmall, color = TextMuted)
-                    }
-                    records.forEachIndexed { index, record ->
-                        if (index > 0) {
-                            HorizontalDivider(color = Surface2)
+            }
+
+            // 기록은 팝업으로 보여준다. 항목을 누르면 지금처럼 그 기록을 골라 첫 화면으로 돌아간다.
+            if (showHistory) {
+                AlertDialog(
+                    onDismissRequest = { showHistory = false },
+                    containerColor = Surface1,
+                    title = { Text("이전 저장 기록", style = MaterialTheme.typography.titleMedium, color = TextPrimary) },
+                    text = {
+                        Column(
+                            modifier = Modifier
+                                .heightIn(max = 420.dp)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            if (records.isEmpty()) {
+                                Text("저장된 기록이 없습니다", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                            }
+                            records.forEachIndexed { index, record ->
+                                if (index > 0) {
+                                    HorizontalDivider(color = Surface2)
+                                }
+                                PickRow(
+                                    title = record.label,
+                                    subtitle = Formatting.exactTime(record.disconnectTime) +
+                                        (record.address?.takeIf { it.isNotBlank() }?.let { "\n$it" } ?: ""),
+                                    selected = false,
+                                    onClick = {
+                                        showHistory = false
+                                        onPickRecord(record)
+                                    },
+                                )
+                            }
                         }
-                        PickRow(
-                            title = record.label,
-                            subtitle = Formatting.exactTime(record.disconnectTime) +
-                                (record.address?.takeIf { it.isNotBlank() }?.let { "\n$it" } ?: ""),
-                            selected = false,
-                            onClick = { onPickRecord(record) },
-                        )
-                    }
-                }
+                    },
+                    confirmButton = { TextButton(onClick = { showHistory = false }) { Text("닫기") } },
+                )
             }
 
             // ── 루틴 연동 ──
@@ -420,18 +445,48 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun ModeRow(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
+private fun ModeToggleRow(
+    title: String,
+    checked: Boolean,
+    detail: String? = null,
+    detailMissing: Boolean = false,
+    expanded: Boolean = false,
+    onToggleExpand: (() -> Unit)? = null,
+    onChange: (Boolean) -> Unit,
+) {
+    // 켜고 끄는 건 오른쪽 스위치뿐이다. 왼쪽(화살표·이름·지정된 기기)은 목록을 펼치고 접는다.
+    val expandable = checked && onToggleExpand != null
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = onClick)
-        Column {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .then(if (expandable) Modifier.clickable { onToggleExpand?.invoke() } else Modifier)
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onToggleExpand != null) {
+                // 펼칠 수 있는 항목이라는 표시. 꺼져 있으면 흐리게 둔다.
+                Text(
+                    if (expanded) "▾" else "▸",
+                    modifier = Modifier.padding(end = 8.dp),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (expandable) TextPrimary else TextMuted,
+                )
+            }
             Text(title, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextMuted)
+            if (checked && detail != null) {
+                Text(
+                    detail,
+                    modifier = Modifier.padding(start = 10.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (detailMissing) Amber else TealSoft,
+                )
+            }
         }
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 

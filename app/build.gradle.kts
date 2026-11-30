@@ -87,6 +87,8 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.osmdroid.android)
+    // 안드로이드 오토 연결 상태(CarConnection)
+    implementation(libs.androidx.car.app)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
 }

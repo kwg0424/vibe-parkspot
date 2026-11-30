@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
-import com.example.parkspot.data.DetectionType
 import com.example.parkspot.data.RecordType
 import com.example.parkspot.data.SettingsStore
 
@@ -25,7 +24,7 @@ object BluetoothEvents {
         }
 
         val settings = SettingsStore(context).load()
-        if (settings.detectionType != DetectionType.BLUETOOTH || settings.bluetoothAddress.isBlank()) {
+        if (!settings.bluetoothActive) {
             return false
         }
         // 이름이 아니라 주소로 식별한다.

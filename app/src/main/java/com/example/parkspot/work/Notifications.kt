@@ -15,6 +15,8 @@ object Notifications {
 
     const val ID_RECORD = 1001
     const val ID_WATCH = 1002
+    /** 블루투스 감시와 오토 감시가 동시에 떠도 알림이 서로 덮어쓰지 않게 따로 둔다. */
+    const val ID_WATCH_AUTO = 1003
 
     private fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -57,12 +59,12 @@ object Notifications {
             .build()
     }
 
-    fun watching(context: Context, ssid: String): Notification {
+    fun watchingAuto(context: Context): Notification {
         ensureChannels(context)
         return Notification.Builder(context, CHANNEL_WATCH)
             .setSmallIcon(R.drawable.ic_stat_pin)
-            .setContentTitle("Wi-Fi 연결 해제 감시 중")
-            .setContentText("'$ssid' 연결이 끊기면 위치를 기록합니다.")
+            .setContentTitle("안드로이드 오토 연결 해제 감시 중")
+            .setContentText("안드로이드 오토 연결이 끊기면 위치를 기록합니다.")
             .setContentIntent(openApp(context))
             .setOngoing(true)
             .build()
