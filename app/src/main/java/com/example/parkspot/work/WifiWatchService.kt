@@ -14,14 +14,6 @@ import com.example.parkspot.data.SettingsStore
 import com.example.parkspot.util.Permissions
 
 /**
- * ★ 되돌릴 지점 [REVERT-POINT: WIFI-PENDINGINTENT] ★
- * 이 파일의 Wi-Fi 감시는 "상시 포그라운드 서비스"에서 "PendingIntent 네트워크 콜백"으로 바꾼 것이다.
- * 위치가 잘 저장되지 않으면 이전 방식으로 되돌린다:
- *   git show wifi-service-baseline:app/src/main/java/com/example/parkspot/work/WifiWatchService.kt
- * (태그 `wifi-service-baseline` = 커밋 dc265d2, 상시 서비스 방식 `WifiWatchService` 가 있던 마지막 상태.
- *  되돌릴 때는 AndroidManifest 의 `.work.WifiNetworkReceiver` 를 `.work.WifiWatchService` 선언으로 바꾸고
- *  Monitor.sync 의 Wi-Fi 분기를 서비스 시작/정지로 돌려야 한다.)
- *
  * Wi-Fi 감시. 상시 서비스 없이 `registerNetworkCallback(request, PendingIntent)` 로 등록해 두면
  * Wi-Fi 연결·끊김 때만 시스템이 [WifiNetworkReceiver] 를 깨워 준다(앱 프로세스가 없어도 전달).
  * 콜백 등록은 재부팅하면 사라지므로 부팅 후·앱 시작·설정 저장 때 [Monitor.sync] 가 다시 등록한다.
@@ -114,16 +106,21 @@ object Monitor {
     fun sync(context: Context) {
         val app = context.applicationContext
         val settings = SettingsStore(app).load()
-        val btIntent = Intent(app, BluetoothWatchService::class.java)
+        // ★ 되돌릴 지점 [REVERT-POINT: BT-RECEIVER-ONLY] ★
+        // 블루투스는 상시 서비스(BluetoothWatchService) 없이 매니페스트 리시버(BluetoothReceiver)만으로 감지한다.
+        // 해제를 놓치면 이전 방식(서비스 + 4초 확인)으로 되돌린다:
+        //   git show bt-service-baseline:app/src/main/java/com/example/parkspot/work/BluetoothWatchService.kt
+        //   (태그 bt-service-baseline = 커밋 08938fb). 되돌릴 때는 그 파일과 AndroidManifest 의 서비스 선언을
+        //   복원하고, 아래에서 블루투스 서비스를 시작/정지(toggle)하도록 돌려야 한다.
+        // 이전 버전이 남긴 서비스가 돌고 있을 수 있어 한 번 멈춘다.
+        app.stopService(Intent().setClassName(app, "com.example.parkspot.work.BluetoothWatchService"))
         val autoIntent = Intent(app, AutoWatchService::class.java)
 
         val wifiWatch = settings.wifiActive && Permissions.hasFineLocation(app)
-        val btWatch = settings.bluetoothActive && Permissions.hasBluetoothConnect(app)
         val autoWatch = settings.autoActive
 
-        // 켜 둔 방식은 모두 동시에 감시하고, 꺼진 방식만 멈춘다.
+        // 켜 둔 방식은 모두 동시에 감시하고, 꺼진 방식만 멈춘다(블루투스는 리시버가 알아서 받는다).
         if (wifiWatch) WifiWatch.register(app) else WifiWatch.unregister(app)
-        toggle(app, btIntent, btWatch)
         toggle(app, autoIntent, autoWatch)
     }
 
