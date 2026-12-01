@@ -24,16 +24,16 @@
 
         <!-- 접힌 지도(3면) -->
         <path
-            android:fillColor="#FFDDF6EB"
+            android:fillColor="#FFF0E8FE"
             android:pathData="M28,52 L43,46 L65,52 L80,46 L80,76 L65,82 L43,76 L28,82 Z" />
         <path
-            android:fillColor="#FFBDEBD6"
+            android:fillColor="#FFD9C8F7"
             android:pathData="M43,46 L65,52 L65,82 L43,76 Z" />
 
         <!-- 접힘선 -->
         <path
             android:fillColor="#00000000"
-            android:strokeColor="#FF8FD4B8"
+            android:strokeColor="#FFB79AEA"
             android:strokeWidth="1.2"
             android:pathData="M43,46 L43,76 M65,52 L65,82" />
 
@@ -47,7 +47,7 @@
 
         <!-- 핀 -->
         <path
-            android:fillColor="#FF0F6B50"
+            android:fillColor="#FF4A2A9E"
             android:strokeColor="#FFFFFFFF"
             android:strokeWidth="2.4"
             android:strokeLineJoin="round"
