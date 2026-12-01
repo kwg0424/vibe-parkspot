@@ -106,21 +106,16 @@ object Monitor {
     fun sync(context: Context) {
         val app = context.applicationContext
         val settings = SettingsStore(app).load()
-        // ★ 되돌릴 지점 [REVERT-POINT: BT-RECEIVER-ONLY] ★
-        // 블루투스는 상시 서비스(BluetoothWatchService) 없이 매니페스트 리시버(BluetoothReceiver)만으로 감지한다.
-        // 해제를 놓치면 이전 방식(서비스 + 4초 확인)으로 되돌린다:
-        //   git show bt-service-baseline:app/src/main/java/com/example/parkspot/work/BluetoothWatchService.kt
-        //   (태그 bt-service-baseline = 커밋 08938fb). 되돌릴 때는 그 파일과 AndroidManifest 의 서비스 선언을
-        //   복원하고, 아래에서 블루투스 서비스를 시작/정지(toggle)하도록 돌려야 한다.
-        // 이전 버전이 남긴 서비스가 돌고 있을 수 있어 한 번 멈춘다.
-        app.stopService(Intent().setClassName(app, "com.example.parkspot.work.BluetoothWatchService"))
+        val btIntent = Intent(app, BluetoothWatchService::class.java)
         val autoIntent = Intent(app, AutoWatchService::class.java)
 
         val wifiWatch = settings.wifiActive && Permissions.hasFineLocation(app)
+        val btWatch = settings.bluetoothActive && Permissions.hasBluetoothConnect(app)
         val autoWatch = settings.autoActive
 
-        // 켜 둔 방식은 모두 동시에 감시하고, 꺼진 방식만 멈춘다(블루투스는 리시버가 알아서 받는다).
+        // 켜 둔 방식은 모두 동시에 감시하고, 꺼진 방식만 멈춘다.
         if (wifiWatch) WifiWatch.register(app) else WifiWatch.unregister(app)
+        toggle(app, btIntent, btWatch)
         toggle(app, autoIntent, autoWatch)
     }
 

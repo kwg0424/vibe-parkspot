@@ -11,9 +11,8 @@ import com.example.parkspot.data.RecordType
 import com.example.parkspot.data.SettingsStore
 
 /**
- * 블루투스 연결/해제 처리 공통 로직. 상시 서비스 없이 매니페스트 리시버([BluetoothReceiver])만으로 받는다.
- * 같은 해제가 여러 번 와도 [ConnState] 로 한 번만 기록된다.
- * (되돌릴 지점: 태그 bt-service-baseline 에는 감시 서비스가 함께 있었다. Monitor.sync 의 주석 참고)
+ * 블루투스 연결/해제 처리 공통 로직. 매니페스트 리시버([BluetoothReceiver])와 감시 서비스
+ * ([BluetoothWatchService])가 같은 이벤트를 받아도 [ConnState] 로 한 번만 기록된다.
  */
 object BluetoothEvents {
     /** 설정에서 지정한 기기(주소 기준) 하나만 처리하고 나머지는 무시한다. 기록을 맡겼으면 true. */
