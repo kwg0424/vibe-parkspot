@@ -40,6 +40,9 @@ class RecordService : Service() {
         val foreground = runCatching {
             startForeground(Notifications.ID_RECORD, Notifications.recording(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
         }.isSuccess
+        if (!foreground) {
+            DiagLog.add(this, "위치 서비스를 포그라운드로 못 켬(위치 '항상 허용' 권한 확인) → 위치 없이 저장")
+        }
 
         running.incrementAndGet()
         scope.launch {
@@ -77,20 +80,33 @@ object RecordLauncher {
         val app = context.applicationContext
         // 저장 후 10초 안에 온 요청은 어느 경로(블루투스·Wi-Fi·수동)든 무시한다.
         if (!ConnState.allowRecord(app)) {
+            DiagLog.add(app, "무시: 직전 저장 후 10초 이내 요청 (${event.type})")
             Log.w("RecordLauncher", "무시: 직전 저장 후 10초 이내 요청 (type=${event.type})")
             pending?.finish()
             return
         }
+        // 서비스를 띄우기 전에 이력부터 남긴다 — 이후 단계가 막히거나 프로세스가 죽어도 기록은 남는다.
+        val saved = runCatching { Recorder.save(app, event) }
+            .onFailure {
+                DiagLog.add(app, "이력 저장 실패: ${it.javaClass.simpleName} ${it.message}")
+                Log.w("RecordLauncher", "이력 저장 실패", it)
+            }
+            .getOrDefault(event)
+        if (saved.recordId >= 0) {
+            DiagLog.add(app, "이력 저장됨 (#${saved.recordId}, ${event.type})")
+        }
         try {
-            app.startForegroundService(event.toIntent(app))
+            app.startForegroundService(saved.toIntent(app))
+            DiagLog.add(app, "위치 서비스 시작 요청")
             pending?.finish()
         }
         catch (e: Exception) {
-            Log.w("RecordLauncher", "포그라운드 서비스를 시작하지 못해 직접 기록합니다", e)
-            // 리시버는 길어야 10초 안팎이라 위치 대기를 짧게 줄인다. 이벤트 자체는 먼저 저장된다.
+            DiagLog.add(app, "위치 서비스 시작 실패 → 직접 위치 확인: ${e.javaClass.simpleName}")
+            Log.w("RecordLauncher", "포그라운드 서비스를 시작하지 못해 직접 위치를 구합니다", e)
+            // 리시버는 길어야 10초 안팎이라 위치 대기를 짧게 줄인다.
             thread(name = "park-record") {
                 try {
-                    runBlocking { Recorder.record(app, event, withLocation = true, locationTimeoutMs = 6_000) }
+                    runBlocking { Recorder.record(app, saved, withLocation = true, locationTimeoutMs = 6_000) }
                 }
                 finally {
                     pending?.finish()

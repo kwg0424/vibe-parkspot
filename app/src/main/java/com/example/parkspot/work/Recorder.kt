@@ -14,14 +14,18 @@ data class RecordEvent(
     val deviceName: String?,
     val wifiSsid: String?,
     val time: Long,
+    /** 이미 이력에 저장했으면 그 행 id. 아직이면 -1. */
+    val recordId: Long = -1,
 ) {
     fun toIntent(context: Context): Intent = Intent(context, RecordService::class.java)
+        .putExtra(EXTRA_ID, recordId)
         .putExtra(EXTRA_TYPE, type.name)
         .putExtra(EXTRA_NAME, deviceName)
         .putExtra(EXTRA_SSID, wifiSsid)
         .putExtra(EXTRA_TIME, time)
 
     companion object {
+        private const val EXTRA_ID = "record_id"
         private const val EXTRA_TYPE = "type"
         private const val EXTRA_NAME = "name"
         private const val EXTRA_SSID = "ssid"
@@ -35,6 +39,7 @@ data class RecordEvent(
                 deviceName = extras.getString(EXTRA_NAME),
                 wifiSsid = extras.getString(EXTRA_SSID),
                 time = extras.getLong(EXTRA_TIME, System.currentTimeMillis()),
+                recordId = extras.getLong(EXTRA_ID, -1),
             )
         }
     }
@@ -43,8 +48,14 @@ data class RecordEvent(
 /** 이벤트를 저장하고 위치를 채우는 공통 처리. */
 object Recorder {
 
+    /** 위치 없이 이벤트만 바로 이력에 남기고, 그 행 id 를 담은 이벤트를 돌려준다. */
+    fun save(context: Context, event: RecordEvent): RecordEvent = event.copy(
+        recordId = HistoryDb.get(context.applicationContext)
+            .insert(event.type, event.deviceName, event.wifiSsid, event.time),
+    )
+
     /**
-     * 이벤트를 먼저 저장한 뒤 위치를 구해 채운다. 위치를 못 구해도 이벤트는 남는다.
+     * 이벤트를 먼저 저장한(이미 저장했으면 건너뛴) 뒤 위치를 구해 채운다. 위치를 못 구해도 이벤트는 남는다.
      * 연결 해제 시각([RecordEvent.time])과 위치 확보 시각은 따로 저장한다.
      */
     suspend fun record(
@@ -55,12 +66,17 @@ object Recorder {
     ) {
         val app = context.applicationContext
         val db = HistoryDb.get(app)
-        val id = db.insert(event.type, event.deviceName, event.wifiSsid, event.time)
+        val id = if (event.recordId >= 0) event.recordId else save(app, event).recordId
         if (!withLocation) {
             return
         }
 
-        val fix = CurrentLocation.get(app, locationTimeoutMs) ?: return
+        val fix = CurrentLocation.get(app, locationTimeoutMs)
+        if (fix == null) {
+            DiagLog.add(app, "위치를 못 구함 (#$id) — 이력은 위치 없이 남음")
+            return
+        }
+        DiagLog.add(app, "위치 저장됨 (#$id)")
         val loc = fix.location
         db.updateLocation(
             id = id,

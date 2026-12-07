@@ -106,17 +106,17 @@ object Monitor {
     fun sync(context: Context) {
         val app = context.applicationContext
         val settings = SettingsStore(app).load()
-        val btIntent = Intent(app, BluetoothWatchService::class.java)
         val autoIntent = Intent(app, AutoWatchService::class.java)
 
         val wifiWatch = settings.wifiActive && Permissions.hasFineLocation(app)
-        val btWatch = settings.bluetoothActive && Permissions.hasBluetoothConnect(app)
         val autoWatch = settings.autoActive
 
         // 켜 둔 방식은 모두 동시에 감시하고, 꺼진 방식만 멈춘다.
+        // 블루투스는 상시 서비스 없이 매니페스트 리시버(BluetoothReceiver)가 받으므로 여기서 켤 것이 없다.
         if (wifiWatch) WifiWatch.register(app) else WifiWatch.unregister(app)
-        toggle(app, btIntent, btWatch)
         toggle(app, autoIntent, autoWatch)
+        // 블루투스: 연동한 기기의 연결 감시를 (다시) 시작하고, 쓰지 않는 연동은 정리한다.
+        CompanionLink.sync(app, settings)
     }
 
     private fun toggle(app: Context, intent: Intent, on: Boolean) {
